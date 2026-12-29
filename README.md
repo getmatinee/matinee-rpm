@@ -67,11 +67,20 @@ When a build fails, `rpmbuild/BUILDROOT` keeps the staged install tree of the la
 
 `.github/workflows/build.yml` runs on pushes to `dev` and `main`, on pull requests to `dev`, on `v*` tags and by hand. It runs the same build.sh over the full matrix, el9 and el10 on x86_64 and aarch64, with the aarch64 jobs on native `ubuntu-24.04-arm` runners. The ffmpeg cache travels through actions/cache with a per-run key and a restore-keys prefix, so every job restores the newest cache and saves an updated one. A branch build packages the release named in `VERSION` and keeps the result as a workflow artifact, so the tag of that release must exist in matinee-server and matinee-web. Every run then installs the packages in fresh systemd containers with `tests/install.sh`, creates an account and plays media, once on SQLite and once on PostgreSQL. `sudo tests/install.sh el9 out` runs the same test on your own build and needs Podman. On a tag push, the release job attaches the RPMs and a `SHA256SUMS` file to the GitHub release. The release sequence is described under Versioning.
 
-The packages are not GPG-signed, and neither the build nor the workflow has a signing step. To sign built packages locally, use `rpm --addsign`.
+The packages on the GitHub release are not GPG-signed, and neither the build nor the workflow has a signing step. The release carries `provenance.jsonl`, which proves that this workflow built the files, and the package repository checks it before it signs them. To sign built packages locally, use `rpm --addsign`.
 
 ## Installing
 
-On the target machine:
+The package repository <https://repo.swissmakers.ch/matinee/> has the same packages, signed and with updates through `dnf upgrade`:
+
+```
+dnf install epel-release
+curl -fsSL -o /etc/yum.repos.d/matinee.repo https://repo.swissmakers.ch/matinee/matinee.repo
+rpm --import https://repo.swissmakers.ch/matinee/matinee.asc
+dnf install matinee-server matinee-web
+```
+
+To install the files of a release or of your own build instead:
 
 ```
 dnf install epel-release
