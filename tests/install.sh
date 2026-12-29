@@ -21,13 +21,28 @@ name="matinee-install-$distro"
 trap 'podman rm -f "$name" >/dev/null 2>&1' EXIT
 in_container() { podman exec "$name" bash -euc "$1"; }
 
+# The first seconds after the boot have no systemd to ask, and the package timers would hold the lock
+wait_for_boot() {
+    for _ in $(seq 60); do
+        case "$(podman exec "$name" systemctl is-system-running 2>/dev/null || true)" in
+            running | degraded)
+                podman exec "$name" systemctl stop dnf-makecache.timer dnf-makecache.service
+                return
+                ;;
+        esac
+        sleep 1
+    done
+    echo "error: the container did not finish its boot" >&2
+    return 1
+}
+
 for database in sqlite postgres; do
     echo "== $distro on $database"
     podman rm -f "$name" >/dev/null 2>&1 || true
     podman run -d --name "$name" --privileged --systemd=always \
         -v "$packages:/packages:ro" -v "$PWD/tests:/tests:ro" "$image" /usr/sbin/init >/dev/null
-    in_container 'systemctl is-system-running --wait >/dev/null || true
-        dnf -y -q install epel-release
+    wait_for_boot
+    in_container 'dnf -y -q install epel-release
         dnf -y -q install $(find /packages -name "matinee-*.rpm")
         mkdir -p /srv/media
         sed -i "s|^MEDIA_PATH=.*|MEDIA_PATH=/srv/media|" /etc/matinee/matinee.conf'
