@@ -1,0 +1,32 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Serves the Matinee web interface on port 3000 with the bundled Node runtime
+
+[Unit]
+Description=Matinee web interface
+After=network-online.target matinee-server.service
+Wants=network-online.target
+
+[Service]
+User=matinee
+Group=matinee
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=0.0.0.0
+WorkingDirectory=/usr/lib/matinee/web
+# The node entrypoint lives in /usr/libexec so SELinux runs it as unconfined_service_t, which the V8 JIT needs
+ExecStart=/usr/libexec/matinee/node /usr/lib/matinee/web/server.js
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

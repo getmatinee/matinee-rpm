@@ -1,0 +1,72 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Builds the RPMs for every distro and arch and attaches them to the release on tag pushes
+
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Matinee tag to build (vX.Y.Z)
+        required: true
+
+jobs:
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [el9, el10]
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # The per-run key misses on purpose, since the ffmpeg inputs are fetched during the build and the cache is saved after every run
+      - uses: actions/cache@v6.1.0
+        with:
+          path: cache
+          key: ffmpeg-${{ matrix.distro }}-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: |
+            ffmpeg-${{ matrix.distro }}-${{ matrix.arch }}-
+
+      - name: Build packages
+        env:
+          tag: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          ./build.sh --tag "$tag" --distro "${{ matrix.distro }}" --arch "${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: rpm-${{ matrix.distro }}-${{ matrix.arch }}
+          path: out/**/*.rpm
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: rpm
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          path: artifacts
+      - name: Checksum release packages
+        run: |
+          cd artifacts
+          find . -type f -name '*.rpm' -print0 | sort -z | xargs -0 sha256sum | sed -E 's#  .*/#  #' > SHA256SUMS
+      - uses: softprops/action-gh-release@v3.0.3
+        with:
+          files: |
+            artifacts/**/*.rpm
+            artifacts/SHA256SUMS

@@ -1,0 +1,64 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Build container for the Enterprise Linux packages, with an upstream Go because the distro go-toolset lags behind go.mod
+
+ARG BASE_IMAGE=rockylinux/rockylinux:9
+
+FROM ${BASE_IMAGE}
+ARG GO_VERSION=1.27.1
+
+RUN dnf -y install 'dnf-command(config-manager)' epel-release \
+    && dnf config-manager --set-enabled crb \
+    && dnf -y install \
+        autoconf \
+        automake \
+        clang \
+        cmake \
+        curl-minimal \
+        fontconfig-devel \
+        freetype-devel \
+        fribidi-devel \
+        gcc \
+        gcc-c++ \
+        git \
+        harfbuzz-devel \
+        lame-devel \
+        libass-devel \
+        libdav1d-devel \
+        libdrm-devel \
+        libtool \
+        libva-devel \
+        libvorbis-devel \
+        libvpx-devel \
+        libwebp-devel \
+        make \
+        nasm \
+        numactl-devel \
+        ocl-icd-devel \
+        opencl-headers \
+        opus-devel \
+        patch \
+        pkgconf-pkg-config \
+        rpm-build \
+        rpmdevtools \
+        systemd-rpm-macros \
+        tar \
+        xz \
+        yasm \
+        zstd \
+    && dnf clean all
+
+# Enterprise Linux lists valgrind in libdrm.pc Requires.private, which makes a static ffmpeg configure reject libdrm
+RUN sed -i '/^Requires.private: valgrind/d' /usr/lib64/pkgconfig/libdrm.pc
+
+RUN arch="$(uname -m)"; case "$arch" in \
+        x86_64) goarch=amd64 ;; \
+        aarch64) goarch=arm64 ;; \
+    esac; \
+    curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${goarch}.tar.gz" \
+        | tar -xz -C /usr/local
+
+ENV PATH=/usr/local/go/bin:$PATH

@@ -1,0 +1,13 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# State and cache directories, created at boot and on package install.
+d /var/lib/matinee 0750 matinee matinee -
+d /var/lib/matinee/metadata 0750 matinee matinee -
+d /var/lib/matinee/branding 0750 matinee matinee -
+d /var/lib/matinee/plugins 0750 matinee matinee -
+d /var/lib/matinee/cuda-cache 0750 matinee matinee -
+d /var/cache/matinee 0750 matinee matinee -
+d /var/cache/matinee/hls 0750 matinee matinee -

@@ -1,0 +1,8 @@
+cache/
+out/
+SOURCES/
+rpmbuild/
+*.log
+.DS_Store
+.idea/
+.vscode/

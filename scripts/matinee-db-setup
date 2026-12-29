@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Provisions an optional local PostgreSQL backend and writes its DATABASE_URL into /etc/matinee/matinee.conf
+
+set -euo pipefail
+
+CONF=/etc/matinee/matinee.conf
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "error: must run as root" >&2
+    exit 1
+fi
+
+if ! command -v psql >/dev/null; then
+    echo "error: psql not found; install and initialize postgresql-server first:" >&2
+    echo "  dnf install postgresql-server && postgresql-setup --initdb" >&2
+    echo "  systemctl enable --now postgresql" >&2
+    exit 1
+fi
+
+as_postgres() {
+    runuser -u postgres -- "$@"
+}
+
+if ! as_postgres psql -qAtc "SELECT 1" >/dev/null 2>&1; then
+    echo "error: PostgreSQL is not running; initialize and start it first:" >&2
+    echo "  postgresql-setup --initdb && systemctl enable --now postgresql" >&2
+    exit 1
+fi
+
+# Enterprise Linux still ships PostgreSQL 13 as the ungated default, which is older than Matinee supports
+version="$(as_postgres psql -qAtc "SHOW server_version_num")"
+if [ "$version" -lt 150000 ]; then
+    echo "error: PostgreSQL $((version / 10000)) is too old, Matinee needs 15 or newer:" >&2
+    echo "  dnf module enable postgresql:16" >&2
+    echo "  dnf install postgresql-server" >&2
+    exit 1
+fi
+
+password="$(openssl rand -hex 16)"
+
+if [ "$(as_postgres psql -qAtc "SELECT 1 FROM pg_roles WHERE rolname='matinee'")" = "1" ]; then
+    echo "role matinee already exists, leaving its password unchanged"
+    echo "set DATABASE_URL in $CONF yourself if it is not set yet"
+else
+    as_postgres psql -qc "CREATE ROLE matinee LOGIN PASSWORD '$password'"
+    url="postgres://matinee:$password@localhost:5432/matinee?sslmode=disable"
+    if [ -f "$CONF" ] && grep -q '^#DATABASE_URL=' "$CONF"; then
+        sed -i "s|^#DATABASE_URL=.*|DATABASE_URL=$url|" "$CONF"
+        echo "wrote DATABASE_URL to $CONF"
+    elif [ -f "$CONF" ] && grep -q '^DATABASE_URL=' "$CONF"; then
+        sed -i "s|^DATABASE_URL=.*|DATABASE_URL=$url|" "$CONF"
+        echo "wrote DATABASE_URL to $CONF"
+    elif [ -f "$CONF" ]; then
+        echo "DATABASE_URL=$url" >> "$CONF"
+        echo "wrote DATABASE_URL to $CONF"
+    else
+        echo "role matinee created with password: $password"
+        echo "set DATABASE_URL in $CONF accordingly"
+    fi
+fi
+
+if [ "$(as_postgres psql -qAtc "SELECT 1 FROM pg_database WHERE datname='matinee'")" != "1" ]; then
+    as_postgres createdb -O matinee matinee
+fi
+
+echo "PostgreSQL backend configured, restart the server to use it:"
+echo "  systemctl restart matinee-server"

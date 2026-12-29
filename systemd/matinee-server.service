@@ -1,0 +1,40 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Runs the Matinee API server on port 8080
+
+[Unit]
+Description=Matinee media server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=matinee
+Group=matinee
+EnvironmentFile=/etc/matinee/matinee.conf
+# The patched Matinee ffmpeg must come first on PATH or transcode throttling silently breaks
+Environment=PATH=/usr/lib/matinee/ffmpeg/bin:/usr/bin
+# Fontconfig needs a writable HOME. The CUDA JIT cache must persist or every ffmpeg start pays a multi-second recompile
+Environment=HOME=/var/lib/matinee
+Environment=CUDA_CACHE_PATH=/var/lib/matinee/cuda-cache
+Environment=CUDA_CACHE_MAXSIZE=1073741824
+# The entrypoint lives in /usr/libexec so SELinux runs it as unconfined_service_t instead of init_t
+ExecStart=/usr/libexec/matinee/matinee-server
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=75s
+StateDirectory=matinee
+StateDirectoryMode=0750
+CacheDirectory=matinee
+CacheDirectoryMode=0750
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+# GPU transcoding needs /dev/dri and the NVIDIA device nodes
+SupplementaryGroups=video render
+
+[Install]
+WantedBy=multi-user.target
