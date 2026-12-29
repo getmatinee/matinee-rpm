@@ -3,18 +3,25 @@
 # License: AGPL-3.0-or-later
 # https://github.com/getmatinee/matinee
 #
-# Builds the RPMs for every distro and arch and attaches them to the release on tag pushes
+# Builds the RPMs for every distro and arch and attaches them to the release on tag pushes. Branches build the release named in VERSION
 
 name: build
 
 on:
   push:
+    branches: [dev, main]
     tags: ['v*']
+  # Pull requests from dev to main need no second run, the push to dev already built the same commit
+  pull_request:
+    branches: [dev]
   workflow_dispatch:
     inputs:
       tag:
-        description: Matinee tag to build (vX.Y.Z)
-        required: true
+        description: Matinee tag to build (vX.Y.Z), empty for the one in VERSION
+        required: false
+
+permissions:
+  contents: read
 
 jobs:
   rpm:
@@ -42,9 +49,9 @@ jobs:
 
       - name: Build packages
         env:
-          tag: ${{ github.event.inputs.tag || github.ref_name }}
+          tag: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
-          ./build.sh --tag "$tag" --distro "${{ matrix.distro }}" --arch "${{ matrix.arch }}"
+          ./build.sh --tag "${tag:-v$(cat VERSION)}" --distro "${{ matrix.distro }}" --arch "${{ matrix.arch }}"
 
       - uses: actions/upload-artifact@v7.0.1
         with:
