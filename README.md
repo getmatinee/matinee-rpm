@@ -37,7 +37,7 @@ Tunables:
 | Variable | Where | Default | Effect |
 |----------|-------|---------|--------|
 | `NODE_VERSION` | build.sh environment | 24.21.0 | Node.js runtime bundled into matinee-web |
-| `FFMPEG_REF` | fetch-source.sh environment | `ef00c3c44b0e0262eea5829c573f460fd13150cd` | Reviewed matinee-ffmpeg commit for `--tag` builds |
+| `FFMPEG_REF` | fetch-source.sh environment | `7d045d82b547a1fbaa85a1d51e982a18f5f2f90a` | Reviewed matinee-ffmpeg commit for `--tag` builds |
 | `REPO_BASE` | fetch-source.sh environment | `https://github.com/getmatinee` | base URL the component repos are cloned from |
 
 The Go toolchain is pinned as the `GO_VERSION` build argument in `containers/Containerfile` and is not plumbed through build.sh; edit the Containerfile to change it.
@@ -65,7 +65,7 @@ When a build fails, `rpmbuild/BUILDROOT` keeps the staged install tree of the la
 
 ### CI and releases
 
-`.github/workflows/build.yml` runs the same build.sh over the full matrix, el9 and el10 on x86_64 and aarch64, with the aarch64 jobs on native `ubuntu-24.04-arm` runners. The ffmpeg cache travels through actions/cache with a per-run key and a restore-keys prefix, so every job restores the newest cache and saves an updated one. On a tag push, the release job attaches the RPMs and a `SHA256SUMS` file to the GitHub release. The release sequence is described under Versioning.
+`.github/workflows/build.yml` runs on pushes to `dev` and `main`, on pull requests to `dev`, on `v*` tags and by hand. It runs the same build.sh over the full matrix, el9 and el10 on x86_64 and aarch64, with the aarch64 jobs on native `ubuntu-24.04-arm` runners. The ffmpeg cache travels through actions/cache with a per-run key and a restore-keys prefix, so every job restores the newest cache and saves an updated one. A branch build packages the release named in `VERSION` and keeps the result as a workflow artifact, so the tag of that release must exist in matinee-server and matinee-web. Every run then installs the packages in fresh systemd containers with `tests/install.sh`, creates an account and plays media, once on SQLite and once on PostgreSQL. `sudo tests/install.sh el9 out` runs the same test on your own build and needs Podman. On a tag push, the release job attaches the RPMs and a `SHA256SUMS` file to the GitHub release. The release sequence is described under Versioning.
 
 The packages are not GPG-signed, and neither the build nor the workflow has a signing step. To sign built packages locally, use `rpm --addsign`.
 
@@ -206,6 +206,7 @@ Verification:
 |------|----------|
 | `matinee.spec` | The spec, with the subpackages server and web |
 | `build.sh` | Entry point, runs everything in podman containers |
+| `tests/` | The install test. `install.mjs` is the same file in the other packaging repositories |
 | `fetch-source.sh` | Sources from a tag of the matinee-server and matinee-web repositories plus the pinned matinee-ffmpeg commit, or from a local workspace. It also copies matinee-web's `scripts/fetch-node.sh` to `SOURCES/`, which downloads the Node.js tarball and checks it against the release `SHASUMS256.txt` |
 | `containers/` | The build container definition, parameterized by distro |
 | `systemd/` | Service units |
