@@ -87,6 +87,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8.0.1
         with:
@@ -95,8 +97,17 @@ jobs:
         run: |
           cd artifacts
           find . -type f -name '*.rpm' -print0 | sort -z | xargs -0 sha256sum | sed -E 's#  .*/#  #' > SHA256SUMS
+      # The package repository only imports files that carry this proof of their origin
+      - name: Attest that this workflow built the packages
+        id: attest
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-checksums: artifacts/SHA256SUMS
+      - name: Add the proof to the release files
+        run: cp "${{ steps.attest.outputs.bundle-path }}" artifacts/provenance.jsonl
       - uses: softprops/action-gh-release@v3.0.3
         with:
           files: |
+            artifacts/provenance.jsonl
             artifacts/**/*.rpm
             artifacts/SHA256SUMS
